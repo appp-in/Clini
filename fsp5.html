@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FSP Begriffe</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f6f4;color:#203b35;font-family:system-ui,Arial,sans-serif}header{background:#125b49;color:white;padding:24px 18px}header div,main{max-width:850px;margin:auto}h1{margin:0;font-size:28px}header p{margin:6px 0 0;color:#d4ebe4}main{padding:16px}.controls{background:white;border:1px solid #dce8e3;border-radius:16px;padding:16px;position:sticky;top:0;z-index:2;box-shadow:0 4px 18px #173c3010}label{display:block;font-weight:700;margin-bottom:8px}select,button{font:inherit;border:1px solid #a9c5ba;border-radius:10px;padding:12px;background:white;color:#204b3e;width:100%}select:focus,button:focus-visible{outline:2px solid #158568;outline-offset:2px}#status{margin:12px 0 0;font-size:14px;color:#526c62}#cards{display:grid;gap:13px;margin-top:16px}.term{background:white;border:1px solid #dce8e3;border-radius:16px;padding:18px;box-shadow:0 3px 12px #173c3008;border-right:4px solid #21856a;overflow-wrap:anywhere}.top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px}.number{color:#71857d;font-size:12px}.tag{background:#e6f3ed;color:#24634e;border-radius:20px;padding:5px 11px;font-size:12px}.field{padding:11px 0;border-top:1px solid #edf1ef}.field:first-of-type{border-top:0}.label{font-size:12px;color:#667e74;margin-bottom:5px}.value{font-size:18px;line-height:1.55;white-space:pre-wrap}.primary .value{font-weight:750;font-size:23px;color:#125b49}.latin .value{color:#345c91}.arabic .value{font-weight:600}#retry{margin-top:10px;cursor:pointer;background:#125b49;color:white} [hidden]{display:none!important}@media(max-width:480px){main{padding:10px}.term{padding:14px}.primary .value{font-size:21px}}
+header{text-align:center}.actions{display:flex;gap:10px;margin-top:12px}.actions button{cursor:pointer}.actions #enter{background:#125b49;color:white;border-color:#125b49}.actions button:disabled{opacity:.45;cursor:default}.star{width:auto;min-width:44px;padding:5px 10px;font-size:25px;line-height:1.3;color:#80958b;cursor:pointer;background:#fff;touch-action:manipulation;-webkit-tap-highlight-color:transparent;user-select:none}.star.active,#favorites.active{color:#b78108;background:#fff8df;border-color:#e4b840}.top .number{margin-inline-start:auto}#favorites{width:auto;white-space:nowrap}#favorites span{font-size:20px}button:disabled{opacity:.5}
+.field{display:grid;grid-template-columns:76px minmax(0,1fr);align-items:center;gap:12px;direction:ltr}.field .label{margin:0;text-align:left;font-weight:600}.field .value{text-align:start}
+/* German article colors: applied to the card and its German term. */
+.term{--article-color:#9099a3;border:2px solid var(--article-color);border-right-width:4px}
+.term.article-der{--article-color:#2868b8}
+.term.article-das{--article-color:#26834d}
+.term.article-die{--article-color:#c44d87}
+.term .primary .value{color:var(--article-color)}
+#studyFilters{margin-top:12px;display:grid;gap:10px}.colorFilters{display:flex;gap:6px;flex-wrap:wrap}.colorFilters button{flex:1 1 48px;width:auto;padding:8px 5px;font-size:14px;cursor:pointer;border:2px solid var(--filter-color);color:var(--filter-color);font-weight:700}.colorFilters button[aria-pressed="true"]{background:var(--filter-color);color:white}.filter-all{--filter-color:#125b49}.filter-der{--filter-color:#2868b8}.filter-das{--filter-color:#26834d}.filter-die{--filter-color:#c44d87}.filter-neutral{--filter-color:#727b85}#typeFilter{padding:9px}#studyFilters label{margin-bottom:4px;font-size:13px}
+</style>
+</head>
+<body>
+<header dir="ltr"><div><h1>FSP Begriffe</h1><p>Deutsch · Latein · عربي</p></div></header>
+<main>
+<section class="controls"><label for="category">اختر التصنيف</label><select id="category" disabled><option value="">جارٍ تحميل الملف...</option></select><div class="actions"><button id="enter" disabled>دخول</button><button id="favorites" aria-pressed="false" hidden><span>☆</span> المميزة (0)</button></div><div id="studyFilters" hidden><div class="colorFilters" role="group" aria-label="فلترة حسب لون الإطار"><button type="button" class="filter-all" data-color="" aria-pressed="true">الكل</button><button type="button" class="filter-der" data-color="article-der" aria-pressed="false">Der</button><button type="button" class="filter-das" data-color="article-das" aria-pressed="false">Das</button><button type="button" class="filter-die" data-color="article-die" aria-pressed="false">Die</button><button type="button" class="filter-neutral" data-color="article-neutral" aria-pressed="false">ohne</button></div><div><label for="typeFilter">نوع المصطلح (F)</label><select id="typeFilter"><option value="">الكل</option></select></div></div><p id="status" role="status" aria-live="polite"></p><button id="retry" hidden>إعادة المحاولة</button></section>
+<section id="cards" aria-label="المصطلحات الدراسية"></section>
+</main>
+<script>
+'use strict';
+const EXCEL_URL = 'https://appp-in.github.io/Clini/File.xlsx';
+const select = document.getElementById('category');
+const cards = document.getElementById('cards');
+const status = document.getElementById('status');
+const retry = document.getElementById('retry');
+let rows = [];
+let activeCategory = '';
+let onlyFavorites = false;
+let activeColor = '';
+const studyFilters = document.getElementById('studyFilters');
+const typeFilter = document.getElementById('typeFilter');
+const colorButtons = [...studyFilters.querySelectorAll('[data-color]')];
+function resetFilters() {
+  activeColor = '';
+  studyFilters.hidden = !activeCategory;
+  colorButtons.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.color === activeColor)));
+  typeFilter.replaceChildren(new Option('الكل', ''));
+  const types = [...new Set(rows.filter(r => r[4] === activeCategory).map(r => r[5]).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+  types.forEach(t => typeFilter.add(new Option(t,t)));
+  typeFilter.value = '';
+}
+colorButtons.forEach(b => b.addEventListener('click', () => {
+  activeColor = b.dataset.color;
+  colorButtons.forEach(btn => btn.setAttribute('aria-pressed',String(btn.dataset.color === activeColor)));
+  render();
+}));
+typeFilter.addEventListener('change', render);
+const enter = document.getElementById('enter');
+const favorites = document.getElementById('favorites');
+const storageKey = 'fsp-begriffe-favorites-v1';
+let saved = new Set();
+let storageAvailable = true;
+try { const data = JSON.parse(localStorage.getItem(storageKey) || '[]'); if (Array.isArray(data)) saved = new Set(data); } catch(e) { storageAvailable = false; }
+const keyFor = row => JSON.stringify(row.slice(0,6));
+function persist() { try { localStorage.setItem(storageKey,JSON.stringify([...saved])); } catch(e) { storageAvailable = false; } }
+function updateFavorites() {
+ const count = rows.filter(r => r[4] === activeCategory && saved.has(keyFor(r))).length;
+ favorites.hidden = !activeCategory;
+ favorites.classList.toggle('active',onlyFavorites);
+ favorites.setAttribute('aria-pressed',String(onlyFavorites));
+ favorites.textContent = (onlyFavorites ? '★' : '☆') + ' المميزة (' + count + ')';
+}
+
+const clean = value => String(value ?? '').trim();
+function element(tag, cls, text) {
+  const el = document.createElement(tag);
+  if (cls) el.className = cls;
+  if (text !== undefined) el.textContent = text;
+  return el;
+}
+function field(card, value, label, cls, lang, dir) {
+  if (!value) return;
+  const box = element('div', 'field ' + cls);
+  box.append(element('div', 'label', label));
+  const content = element('div', 'value', value);
+  content.lang = lang; content.dir = dir;
+  box.append(content); card.append(box);
+}
+function articleClass(value) {
+  const match = String(value ?? '').trim().match(/^(der|das|die)(?=\s|$)/i);
+  return match ? 'article-' + match[1].toLowerCase() : 'article-neutral';
+}
+function render() {
+  cards.replaceChildren();
+  if (!activeCategory) { status.textContent = 'اختر تصنيفاً ثم اضغط دخول.'; return; }
+  const filtered = rows.filter(row => row[4] === activeCategory && (!onlyFavorites || saved.has(keyFor(row))) && (!activeColor || articleClass(row[0]) === activeColor) && (!typeFilter.value || row[5] === typeFilter.value));
+  updateFavorites();
+  const fragment = document.createDocumentFragment();
+  filtered.forEach((row, index) => {
+    const card = element('article', 'term ' + articleClass(row[0]));
+    const top = element('div', 'top');
+    if (row[5]) top.append(element('span', 'tag', row[5]));
+    top.append(element('span', 'number', String(index + 1) + ' / ' + filtered.length));
+    const key = keyFor(row);
+    const star = element('button','star',saved.has(key) ? '★' : '☆');
+    star.type = 'button';
+    function syncStar() {
+      const marked = saved.has(key);
+      star.textContent = marked ? '★' : '☆';
+      star.classList.toggle('active',marked);
+      star.setAttribute('aria-pressed',String(marked));
+      star.setAttribute('aria-label',marked ? 'إزالة التمييز' : 'تمييز المصطلح');
+    }
+    syncStar();
+    star.addEventListener('click',()=>{
+      if(saved.has(key)) saved.delete(key); else saved.add(key);
+      persist();
+      if(onlyFavorites) render(); else { syncStar(); updateFavorites(); if(!storageAvailable) status.textContent = 'التمييز يعمل لهذه الجلسة فقط: تعذر الحفظ المحلي.'; }
+    });
+    top.append(star);
+    card.append(top);
+    field(card,row[0],'Deutsch','primary','de','ltr');
+    field(card,row[1],'Latein','latin','la','ltr');
+    field(card,row[2],'Patient','plain','de','ltr');
+    field(card,row[3],'Arabic','arabic','ar','rtl');
+    fragment.append(card);
+  });
+  cards.append(fragment);
+  status.textContent = (!filtered.length ? 'لا توجد مصطلحات مطابقة للفلاتر الحالية.' : 'عدد المصطلحات: ' + filtered.length.toLocaleString('ar')) + (!storageAvailable ? ' — تعذر الحفظ المحلي.' : '');
+}
+async function loadExcel() {
+  select.disabled = true; enter.disabled = true; activeCategory = ''; onlyFavorites = false; resetFilters(); updateFavorites(); retry.hidden = true; cards.replaceChildren();
+  select.replaceChildren(new Option('جارٍ تحميل الملف...', ''));
+  status.textContent = 'يتم جلب البيانات من GitHub...';
+  try {
+    if (!window.XLSX) throw new Error('تعذر تحميل مكتبة قراءة Excel.');
+    const response = await fetch(EXCEL_URL, {cache:'no-store'});
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    const workbook = XLSX.read(await response.arrayBuffer(), {type:'array'});
+    const sheet = workbook.Sheets[workbook.SheetNames[0]];
+    if (!sheet) throw new Error('ملف Excel لا يحتوي على ورقة بيانات.');
+    rows = XLSX.utils.sheet_to_json(sheet,{header:1,defval:'',blankrows:false,range:1,raw:false})
+      .map(row => Array.from({length:6},(_,i)=>clean(row[i])))
+      .filter(row => row[4] && row.slice(0,4).some(Boolean));
+    if (!rows.length) throw new Error('لا توجد بيانات مصنفة في العمود E.');
+    const categories = [...new Set(rows.map(row=>row[4]))].sort((a,b)=>a.localeCompare(b,'ar'));
+    select.replaceChildren(new Option('اختر التصنيف...', ''));
+    categories.forEach(category => select.add(new Option(category,category)));
+    select.disabled = false;
+    status.textContent = 'تم تحميل ' + rows.length.toLocaleString('ar') + ' مصطلحاً. اختر التصنيف.';
+  } catch(error) {
+    select.replaceChildren(new Option('تعذر تحميل الملف',''));
+    status.textContent = 'فشل تحميل البيانات: ' + error.message;
+    retry.hidden = false;
+    console.error(error);
+  }
+}
+select.addEventListener('change',()=>{
+ activeCategory = ''; onlyFavorites = false; resetFilters(); cards.replaceChildren(); updateFavorites();
+ enter.disabled = !select.value;
+ status.textContent = select.value ? 'اضغط دخول لعرض المصطلحات.' : 'اختر التصنيف.';
+});
+enter.addEventListener('click',()=>{
+ if(!select.value) return;
+ activeCategory = select.value; onlyFavorites = false; resetFilters(); render();
+});
+favorites.addEventListener('click',()=>{ if(activeCategory){onlyFavorites = !onlyFavorites; render();} });
+retry.addEventListener('click',()=>window.XLSX ? loadExcel() : location.reload());
+loadExcel();
+</script>
+</body>
+</html>
